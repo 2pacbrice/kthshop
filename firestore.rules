@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'admin@kthshop.com' || 
+        request.auth.token.email == 'sopbrice@gmail.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true)
+      );
+    }
+
+    // Utilisateurs - Permettre à l'utilisateur d'écrire sur son propre document sans dépendre de isAdmin pour éviter les conflits d'initialisation
+    match /users/{userId} {
+      allow read, write: if request.auth != null && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Commandes
+    match /orders/{orderId} {
+      allow create: if request.auth != null;
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+    
+    // Produits
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // --- RÈGLES FULL-STACK ---
+
+    // Avis Clients (Reviews)
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if true; 
+      allow delete: if isAdmin();
+    }
+
+    // Newsletter
+    match /subscribers/{subscriberId} {
+      allow create: if true;
+      allow read, delete: if isAdmin();
+    }
+
+    // Messages Contact (CRM)
+    match /messages/{messageId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
